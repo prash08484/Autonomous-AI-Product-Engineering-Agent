@@ -1,0 +1,29 @@
+# Frontend experience
+
+The ResolveAI interface presents three questions first: **What needs attention? What is the agent doing? What decision is needed from a person?** It keeps the real issue, evidence, product requirements and engineering review in one workspace.
+
+## Design system
+
+The shared shell in `apps/web/src/components/app-shell.tsx` supplies desktop navigation, a mobile drawer, a keyboard navigation panel (`Ctrl/⌘ K`), a theme switch and a persistent request action. `globals.css` defines the light and dark palettes, type scale, spacing, borders, focus states, panels, status pills and responsive layouts. Light mode uses a quiet canvas, white surfaces and restrained indigo. Dark mode keeps the same hierarchy on deep neutral surfaces. Motion is reduced when the operating system requests it.
+
+## Main journeys
+
+| Journey | UI behavior | Source of truth |
+| --- | --- | --- |
+| New request | One natural-language field; a short title is suggested from the first sentence and can be edited. | Existing issue creation API still requires a title and description. |
+| Demo organisation routing | The form resolves the active session's organisation before enabling Submit and corrects stale or missing `org` URLs. | Organisation membership API; the backend still rejects cross-organisation requests. |
+| Requests | List with actual statuses and client-side status filter. | Organisation-scoped issue API. |
+| Issue workspace | Conversation and evidence sit side by side on wide screens and stack on mobile. Classification, workflow runs, root cause, product requirements, engineering proposals and follow-ups stay on the page. | Existing issue detail and SSE endpoints. |
+| Approvals | An inbox lists real patch and PRD records awaiting review and links to the exact issue context. | Organisation issue and detail APIs. |
+| Engineering review | Shows exact source, base commit, patch hash, diff, baseline and patched test outcomes before approval controls. | Existing proposal and approval APIs. |
+| Overview | Shows actual organisation membership and role, with links to requests and follow-ups. | Auth session and organisation API. |
+
+The shell does not weaken server permissions. Approval and publication still require their existing backend checks. No sample metric is displayed as a real result.
+
+With `DEMO_MODE=true`, the root URL opens the dashboard through a server-created Better Auth session. The sidebar shows the active demo role and a fresh-workspace action. Role changes update the organisation membership on the server and are audited. The overview uses actual issue and follow-up counts and offers five prefilled scenario prompts. CollectOps remains directly accessible. See [demo mode](DEMO_MODE.md).
+
+## Verification and limits
+
+`npm run build` completed with TypeScript checking. The rebuilt local web container served the landing and request pages. Desktop and mobile browser review confirmed the request form, navigation, mobile drawer and responsive layout. The backend API tests remain separate from these visual checks.
+
+The navigation panel is a fast route picker, not a full-text issue or document search. The approvals inbox opens the issue for the actual decision; it does not bypass the existing role checks or approval payload review. There is no dedicated integrations, audit or settings page because the backend and navigation do not yet expose complete user flows for them. Several secondary pages still use the shared panels and form styles rather than specialised document or analytics components. Live agent results remain constrained by the Bedrock SSL issue described in [limitations](LIMITATIONS.md).

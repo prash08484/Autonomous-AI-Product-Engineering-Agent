@@ -1,0 +1,49 @@
+# Architectural decision log
+
+These are the decisions implemented in the repository, their alternatives, and the tradeoffs still visible in the product. Dates describe the development record; [evaluation](EVALUATION.md) records measured outcomes.
+
+## Decision index
+
+| ID | Decision | Alternatives considered | Why this choice | Consequence |
+| --- | --- | --- | --- | --- |
+| ADR-01 | Modular FastAPI platform with separate CollectOps sample app | One application; many independently deployed services | Keep platform boundaries clear while making local Compose practical | Two application databases and frontends need coordinated setup. |
+| ADR-02 | LangGraph threads with PostgreSQL checkpoints and Celery | CrewAI; custom in-memory orchestration | Persist interrupted questions and route by issue state | PostgreSQL, Redis, worker and Beat are operational dependencies. |
+| ADR-03 | AWS Bedrock Converse with schema validation | OpenAI API; unconstrained model text | User selected Bedrock; typed decisions can be validated before actions | Live calls remain blocked by SSL in this environment. |
+| ADR-04 | PostgreSQL pgvector and verified knowledge versions | Pinecone; unverified text search | Reuse the application database and keep source, authority and validity beside vectors | Hashed embeddings are deterministic but have limited semantic quality. |
+| ADR-05 | Read-only allowlisted investigation tools | Agent access to arbitrary shell, SQL or URLs | Make evidence reviewable and limit impact of model mistakes | Some investigations need human escalation when evidence is unavailable. |
+| ADR-06 | Restricted runner and independent trusted tests | Direct shell in worker; tests in writable source tree | Compare a patch without handing it platform secrets or trusted assertions | Shares a Docker host; stronger isolation is needed for arbitrary production code. |
+| ADR-07 | Two human approvals bound to exact patch hash | Full autonomy; one broad approval | A reviewed change and published PR must be the same artifact | More review steps; no automatic merge or deploy. |
+| ADR-08 | Retrieval of verified knowledge rather than automatic fine-tuning | Continuous fine-tuning; unrestricted AI memory | Easier updates, revocation and provenance | Retrieval quality depends on curation and embedding quality. |
+| ADR-09 | Local generated env separate from external `.env` | One shared environment for all runs | Preserve a reproducible local stack when Neon or Upstash fail | Credentials must be copied intentionally for optional live services. |
+| ADR-10 | Explicit pass, fail and blocked evaluation results | Treat unavailable integrations as passes or omit them | Keep the submission evidence honest | Current 8 blocked cases prevent full end-to-end acceptance. |
+| ADR-11 | Opt-in demo mode with per-visitor Better Auth identity and organisation | Shared administrator account; disabling auth | Remove evaluator friction while preserving JWT, membership and audit checks | Each visitor creates records; public deployment needs durable rate limits and cleanup. |
+
+## Implementation notes and evidence
+
+### 12 December 2026 · Foundation and routing
+
+Compose established a platform API and web app, CollectOps API and web app, PostgreSQL and Redis. Separate database credentials prevent the agent's data reader from writing CollectOps records. Better Auth owns sessions and JWT issuance; the API verifies JWKS and platform membership. Agent workflow runs and questions persist in PostgreSQL. The first fixture smoke identified the seeded collection-total defect from API, database, policy and source evidence.
+
+### 12–13 December 2026 · Reviewable changes
+
+Engineering proposals are limited to one exact replacement in `app/services.py`. Modification and publication approvals bind repository, source prefix, base commit and SHA-256 patch hash. The runner tests the baseline and candidate against read-only trusted tests, then returns a diff and per-test outcomes. A failed attempt requires reinvestigation; two attempts escalate. GitHub publication uses deterministic branches and checks for an existing matching PR to handle retries. The CollectOps baseline is published at `supritR21/CollectOps`; a real app-created draft PR is unverified.
+
+### 13 December 2026 · Product, operations and release
+
+Stakeholder statements and PRD versions are immutable; a human conflict decision cites the original requirements. New scope invalidates previous approval. Verified knowledge is versioned and organisation-scoped. Celery Beat scans blockers and PR status every 15 minutes. Merge, deployment and requester confirmation remain distinct. The final local review passed three isolated clean installs, 38 API tests, and the 39-case evaluation with 31 passes, no failures and 8 blocks. A duplicate queued engineering job now locks the proposal row and returns if work is already active.
+
+## Supplied-source and deployment decisions
+
+### 13 December 2026 · Demo access
+
+The generated local env now enables demo mode, while the deployment template defaults to disabled. Each visitor gets a random Better Auth account and isolated organisation. A sidebar role switch changes server membership and writes an audit event. The API caps demo issues, messages and evaluations and blocks GitHub publication for demo organisations regardless of the mode flag. Two independent sessions passed cross-organisation denial; a business user was denied an admin endpoint; an engineer role switch succeeded. Live AI scenarios remain blocked by Bedrock SSL.
+
+The original assignment PDF was not provided. The user supplied development blueprint and later deliverables brief define the documented scope. The user will perform external deployment; the repository provides a [deployment runbook](DEPLOYMENT.md) and does not claim a live release. The latest local integration probe reached GitHub for reads, but Bedrock failed at SSL. The supplied Neon URL also failed PostgreSQL connection checks despite TCP reachability. These are open limitations, not completed integrations.
+
+### 13 December 2026 · Unassigned demo sessions
+
+An existing Better Auth account without any organisation membership could reach workspace pages but could neither list nor submit requests. Demo entry now creates a new isolated identity and organisation for such a session. The shell and dashboard route an unassigned session to that entry, and request pages resolve membership before using an organisation ID from the URL. This retains server-side organisation denial instead of granting access to a fallback ID. The rebuilt web service passed its build, and a local HTTP probe confirmed recovery from zero organisations, own-organisation requests at 200, and cross-organisation requests at 403.
+
+### 13 December 2026 · Bedrock invocation blocked
+
+The worker has a Bedrock bearer token, targets `ap-southeast-2`, and reaches Converse. A minimal call to both the configured Claude Haiku 4.5 inference profile and Amazon Nova Micro returned `ValidationException: Operation not allowed`. This reproduces the failure independently of the agent prompt and structured-output schema. The workflow now records this exact denial as `blocked` with account-access guidance, and the issue page explains older failed runs the same way. No model answer or successful classification is claimed.
